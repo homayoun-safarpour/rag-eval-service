@@ -10,11 +10,13 @@ import time
 import uuid
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic_core import PydanticCustomError
 
 from rag_eval_service.baseline import check_against_baseline, freeze_baseline
 from rag_eval_service.generate import ExtractiveGenerator, OpenAICompatibleGenerator
@@ -55,17 +57,53 @@ class Settings:
         )
 
 
+def _utf8_text(value: str) -> str:
+    """Refuse text that cannot be written as UTF-8, such as a lone surrogate.
+
+    JSON allows an escape like \\ud800 on its own, and pydantic lets it through
+    in fields without constraints. Such text cannot be echoed or stored, so it is
+    refused here with the same error pydantic gives for constrained fields.
+    """
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise PydanticCustomError(
+            "string_unicode",
+            "Input should be a valid string, unable to parse raw data as a unicode string",
+        ) from None
+    return value
+
+
+def _utf8_tree(value: Any) -> Any:
+    """Apply _utf8_text to every key and string inside a JSON value."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            _utf8_text(item)
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            pending.extend(item)
+    return value
+
+
+Utf8Str = Annotated[str, AfterValidator(_utf8_text)]
+Utf8Json = Annotated[dict[str, Any], AfterValidator(_utf8_tree)]
+
+
 class DocIn(BaseModel):
-    id: str = Field(min_length=1, max_length=200)
-    text: str = Field(min_length=1, max_length=200_000)
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    id: Utf8Str = Field(min_length=1, max_length=200)
+    text: Utf8Str = Field(min_length=1, max_length=200_000)
+    metadata: Utf8Json = Field(default_factory=dict)
 
 
 class CaseIn(BaseModel):
-    id: str
-    query: str
-    relevant_ids: list[str] = Field(default_factory=list)
-    answer: str = ""
+    id: Utf8Str
+    query: Utf8Str
+    relevant_ids: list[Utf8Str] = Field(default_factory=list)
+    answer: Utf8Str = ""
 
 
 class EvaluateRequest(BaseModel):
@@ -118,10 +156,28 @@ class QueryRequest(BaseModel):
         }
     )
 
-    query: str = Field(min_length=1, max_length=4_000)
+    query: Utf8Str = Field(min_length=1, max_length=4_000)
     top_k: int = Field(default=5, ge=1, le=50)
     generator: str = Field(default="extractive", pattern="^(extractive|llm)$")
     judge: str = Field(default="lexical", pattern="^(lexical|llm)$")
+
+
+def _validation_details(exc: RequestValidationError) -> list[dict[str, Any]]:
+    """Return valid text diagnostics without echoing raw input or context."""
+    def safe_text(value: str) -> str:
+        return value.encode("utf-8", errors="replace").decode("utf-8")
+
+    return [
+        {
+            "type": safe_text(error["type"]),
+            "loc": [
+                safe_text(part) if isinstance(part, str) else part
+                for part in error["loc"]
+            ],
+            "msg": safe_text(error["msg"]),
+        }
+        for error in exc.errors()
+    ]
 
 
 def _build_store(docs: list[DocIn]) -> InMemoryVectorStore:
@@ -156,6 +212,13 @@ def create_app(  # noqa: PLR0915
     )
     api.state.store = store
     api.state.settings = settings
+
+    @api.exception_handler(RequestValidationError)
+    async def validation_error_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": _validation_details(exc)})
+
     if not settings.api_key:
         logger.warning(
             json.dumps(
