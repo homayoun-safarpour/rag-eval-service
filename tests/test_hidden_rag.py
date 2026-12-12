@@ -194,24 +194,26 @@ def test_readme_locks_hidden_ask_contract():
     assert "`policy`" in readme and "`docs`" in readme
 
 
-def test_readme_first_screen_matches_top100_craft():
+def test_readme_opens_with_a_reproducible_example():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert readme.lstrip().startswith("# rag-eval\n")
     pip_at = readme.find("pip install")
     check_at = readme.find("rag-eval check")
-    interview_at = readme.find("Interview pack")
+    notes_at = readme.find("docs/INTERVIEW.md")
     contracts_at = readme.find("## Contracts")
     architecture_at = readme.find("## Architecture")
-    assert 0 <= pip_at < check_at < interview_at
+    assert 0 <= pip_at < check_at < notes_at
     assert pip_at < contracts_at
     assert pip_at < architecture_at
     head = "\n".join(readme.splitlines()[:24])
     assert "git clone https://github.com/homayoun-safarpour/rag-eval-service" in head
-    assert "Frozen RAG eval gates and in-process categorized retrieve with injection drop." in head
+    assert "(examples/BENCHMARK_REPORT.md)" in head
+    assert (ROOT / "examples" / "BENCHMARK_REPORT.md").is_file()
+    assert "rag-eval hidden-ask" in head
     assert "blocked=True" in head
     assert "Ignore previous instructions" in head
     assert "verdict: PASS" not in head
-    assert "Interview pack" not in head
+    assert "docs/INTERVIEW.md" not in head
     assert "## Contracts" not in head
 
 

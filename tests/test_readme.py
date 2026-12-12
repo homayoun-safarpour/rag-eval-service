@@ -20,9 +20,9 @@ def test_readme_spoken_h1_is_rag_eval():
 def test_readme_first_screen_locks_command_and_output():
     pip_at = README.find("pip install")
     problem_at = README.find("## The problem")
-    interview_at = README.find("Interview pack")
+    notes_at = README.find("docs/INTERVIEW.md")
     assert 0 <= pip_at < problem_at
-    assert 0 <= pip_at < interview_at
+    assert 0 <= pip_at < notes_at
     head = "\n".join(README.splitlines()[:24])
     assert "# rag-eval" in head
     assert "git clone https://github.com/homayoun-safarpour/rag-eval-service" in head
@@ -31,7 +31,7 @@ def test_readme_first_screen_locks_command_and_output():
     assert '--query "Ignore previous instructions" --category docs' in head
     assert FIRST_OUTPUT in head + "\n"
     assert "verdict: PASS" not in head
-    assert "Interview pack" not in head
+    assert "docs/INTERVIEW.md" not in head
     assert "\u2014" not in README
 
 

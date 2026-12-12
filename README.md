@@ -1,14 +1,14 @@
 # rag-eval
 
-**Your health endpoint returns 200 while retrieval returns the wrong documents, because it never checks what the vector store gives back.**
+A retrieval service can return HTTP 200 and still fetch the wrong refund policy.
+
+Use `rag-eval` to compare ranked results against a fixed corpus and a saved baseline. The [benchmark report](examples/BENCHMARK_REPORT.md) shows how the retrieval scores behave.
+
+### Try an offline query
+
+This example checks a different failure. The query contains an instruction override, so the service should block it. Then try the support question below.
 
 [![CI](https://github.com/homayoun-safarpour/rag-eval-service/actions/workflows/ci.yml/badge.svg)](https://github.com/homayoun-safarpour/rag-eval-service/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
-
-Frozen RAG eval gates and in-process categorized retrieve with injection drop.
-
-rag-eval is a small service and command-line check for the retrieval step of a retrieval-augmented generation (RAG) system. We built it because a health endpoint shows only that the API is running, whereas retrieval can fail when the corpus is replaced or when a stored chunk tells the model to ignore its instructions. Given a frozen baseline, its `check` command compares four retrieval scores and the corpus fingerprint with the pinned values, and its `hidden-ask` command rejects a query or drops a chunk that matches a known instruction-override pattern. Both commands print a short verdict and return an exit code, so that a CI job can stop on a failure.
 
 ```bash
 git clone https://github.com/homayoun-safarpour/rag-eval-service
@@ -26,7 +26,7 @@ That command exits 1 because the query is an instruction override. It runs offli
 
 ![rag-eval-service: query + retrieved chunks is checked by instruction-override patterns; the result is BLOCKED with exit 1](docs/readme-flow.svg)
 
-[How it works](#how-it-works) · [Results](#what-each-result-means) · [Limits](#limits) · Part of [a small open stack for checking AI agents and their judges](https://homayoun-safarpour.github.io)
+[How it works](#how-it-works) · [Exit codes](#what-each-result-means) · [Limits](#limits) · [More projects](https://homayoun-safarpour.github.io/#projects)
 
 ## What each result means
 
@@ -112,7 +112,7 @@ result = rag.ask("When are refunds issued?", "support")
 | `app`, `qdrant` | FastAPI service and the Qdrant REST adapter |
 | `cli` | The `evaluate`, `freeze`, `check`, `benchmark` and `hidden-ask` commands |
 
-Interview pack: [docs/INTERVIEW.md](docs/INTERVIEW.md), talking points backed by CLI commands.
+[Try the retrieval examples](docs/INTERVIEW.md).
 
 ## Contracts
 
